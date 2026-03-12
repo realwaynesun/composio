@@ -6,6 +6,7 @@
     "white-labeling",
     "programmatic-auth-configs",
     "custom-auth-params",
+    "auth-scheme-reference",
     "connected-accounts"
   ]
 }

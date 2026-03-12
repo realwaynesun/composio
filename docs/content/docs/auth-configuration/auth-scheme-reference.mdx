@@ -1,0 +1,419 @@
+---
+title: Auth Scheme Reference
+description: Complete reference for all AuthScheme helpers used to create connections with different authentication types
+keywords: [auth scheme, oauth2, api key, bearer token, basic auth, google service account, connection data]
+llmGuardrails: "direct-execution"
+---
+
+Use `AuthScheme` helpers to build the `config` object for `connectedAccounts.initiate()`. Each helper sets the correct auth scheme type and initial connection status. To determine which auth scheme and fields a given auth config expects, see [Fetching the required config parameters](/docs/tools-direct/authenticating-tools#fetching-the-required-config-parameters-for-an-auth-config).
+
+## Quick reference
+
+| Helper | Key parameters | Initial status | Use case |
+|--------|---------------|----------------|----------|
+| [`OAuth2`](#oauth2) | `access_token`, `refresh_token`, `expires_in`, `scope` | `INITIALIZING` | OAuth 2.0 flows (Google, GitHub, Slack, etc.) |
+| [`OAuth1`](#oauth1) | `oauth_token`, `consumer_key` | `INITIALIZING` | OAuth 1.0 flows (Twitter/X, etc.) |
+| [`APIKey`](#apikey) | `api_key`, `generic_api_key` | `ACTIVE` | API key authentication (Stripe, Perplexity, etc.) |
+| [`BearerToken`](#bearertoken) | `token` | `ACTIVE` | Bearer token authentication |
+| [`Basic`](#basic) | `username`, `password` | `ACTIVE` | HTTP Basic authentication |
+| [`GoogleServiceAccount`](#googleserviceaccount) | `credentials_json` | `ACTIVE` | Google service account credentials |
+| [`BasicWithJWT`](#basicwithjwt) | `username`, `password` | `ACTIVE` | Basic auth exchanged for JWT |
+| [`NoAuth`](#noauth) | *(none)* | `ACTIVE` | Tools that don't require authentication |
+
+**Status meanings:**
+- **`ACTIVE`** — The connection is immediately usable. Credentials are passed directly.
+- **`INITIALIZING`** — The server must validate or exchange credentials (e.g., OAuth token exchange). Use `waitForConnection()` to poll until the connection becomes active.
+
+### Common optional fields
+
+All auth scheme helpers accept these optional fields for services that require them:
+
+| Field | Description | Example services |
+|-------|-------------|------------------|
+| `subdomain` | Account subdomain | Zendesk, Freshdesk, PostHog |
+| `your-domain` | Account domain | Atlassian |
+| `shop` | Shop name | Shopify |
+| `base_url` | Custom API base URL | Self-hosted services |
+| `region` | API region | Mixpanel |
+| `account_url` | Account-specific URL | Snowflake |
+
+---
+
+## OAuth2
+
+For services using OAuth 2.0 authorization flows. The connection starts as `INITIALIZING` — redirect the user to the returned URL and call `waitForConnection()`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `access_token` | `string` | No | Access token (set by the server after OAuth completion) |
+| `refresh_token` | `string` | No | Refresh token for automatic renewal |
+| `expires_in` | `number` | No | Token lifetime in seconds |
+| `scope` | `string` | No | OAuth scopes |
+| `token_type` | `string` | No | Token type (usually `"Bearer"`) |
+| `subdomain` | `string` | No | For services requiring a subdomain |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_github';
+// ---cut---
+// Standard OAuth2 flow — redirect user to complete auth
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.OAuth2({}),
+});
+console.log(`Redirect URL: ${connRequest.redirectUrl}`);
+const account = await connRequest.waitForConnection();
+
+// With subdomain (e.g., Zendesk)
+const zendeskRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.OAuth2({ subdomain: 'mycompany' }),
+});
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+# Standard OAuth2 flow — redirect user to complete auth
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_github",
+    config=auth_scheme.oauth2({})
+)
+print(f"Redirect URL: {conn_request.redirect_url}")
+account = conn_request.wait_for_connection()
+
+# With subdomain (e.g., Zendesk)
+zendesk_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_zendesk",
+    config=auth_scheme.oauth2({"subdomain": "mycompany"})
+)
+```
+  </Tab>
+</Tabs>
+
+---
+
+## OAuth1
+
+For services using OAuth 1.0 authorization flows. Like OAuth2, the connection starts as `INITIALIZING`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `oauth_token` | `string` | No | Pre-existing OAuth token |
+| `consumer_key` | `string` | No | Consumer key |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_twitter';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.OAuth1({}),
+});
+console.log(`Redirect URL: ${connRequest.redirectUrl}`);
+const account = await connRequest.waitForConnection();
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_twitter",
+    config=auth_scheme.oauth1({})
+)
+print(f"Redirect URL: {conn_request.redirect_url}")
+account = conn_request.wait_for_connection()
+```
+  </Tab>
+</Tabs>
+
+---
+
+## APIKey
+
+For services that authenticate via API keys. The connection is immediately `ACTIVE`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `api_key` | `string` | No | The API key |
+| `generic_api_key` | `string` | No | Alternative API key field (used by some toolkits) |
+
+<Callout>
+Use `api_key` or `generic_api_key` depending on what the toolkit expects. Check with [Fetching the required config parameters](/docs/tools-direct/authenticating-tools#fetching-the-required-config-parameters-for-an-auth-config).
+</Callout>
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_stripe';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.APIKey({ api_key: 'sk-test-abc123' }),
+});
+// Connection is immediately active — no redirect needed
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_stripe",
+    config=auth_scheme.api_key({"api_key": "sk-test-abc123"})
+)
+# Connection is immediately active — no redirect needed
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+---
+
+## BearerToken
+
+For services that authenticate with a bearer token. The connection is immediately `ACTIVE`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `token` | `string` | **Yes** | The bearer token |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_service';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.BearerToken({ token: 'eyJhbGciOi...' }),
+});
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_service",
+    config=auth_scheme.bearer_token({"token": "eyJhbGciOi..."})
+)
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+---
+
+## Basic
+
+For services using HTTP Basic authentication (username/password). The connection is immediately `ACTIVE`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `username` | `string` | **Yes** | Username |
+| `password` | `string` | **Yes** | Password |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_jira';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.Basic({ username: 'user@example.com', password: 'api-token' }),
+});
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_jira",
+    config=auth_scheme.basic({"username": "user@example.com", "password": "api-token"})
+)
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+---
+
+## GoogleServiceAccount
+
+For Google APIs using service account credentials. The connection is immediately `ACTIVE`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `credentials_json` | `string` | **Yes** | The service account JSON key file contents (as a string) |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_google';
+declare const serviceAccountJson: string;
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.GoogleServiceAccount({
+    credentials_json: serviceAccountJson,
+  }),
+});
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+import json
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+# Load service account key file
+with open("service-account.json") as f:
+    credentials = f.read()
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_google",
+    config=auth_scheme.google_service_account({"credentials_json": credentials})
+)
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+---
+
+## BasicWithJWT
+
+For services that accept username/password credentials and exchange them for a JWT token. The connection is immediately `ACTIVE`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `username` | `string` | **Yes** | Username |
+| `password` | `string` | **Yes** | Password |
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_service';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.BasicWithJWT({ username: 'admin', password: 'secret' }),
+});
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_service",
+    config=auth_scheme.basic_with_jwt({"username": "admin", "password": "secret"})
+)
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+---
+
+## NoAuth
+
+For tools that don't require any authentication. The connection is immediately `ACTIVE`.
+
+**Parameters:** None required.
+
+<Tabs groupId="language" items={['TypeScript', 'Python']} persist>
+  <Tab value="TypeScript">
+```typescript
+import { Composio, AuthScheme } from '@composio/core';
+const composio = new Composio({ apiKey: 'your_api_key' });
+const userId = 'user_123';
+const authConfigId = 'ac_public_api';
+// ---cut---
+const connRequest = await composio.connectedAccounts.initiate(userId, authConfigId, {
+  config: AuthScheme.NoAuth(),
+});
+console.log(`Connected: ${connRequest.id}`);
+```
+  </Tab>
+  <Tab value="Python">
+```python
+from composio import Composio, auth_scheme
+
+composio = Composio(api_key="your_api_key")
+
+conn_request = composio.connected_accounts.initiate(
+    user_id="user_123",
+    auth_config_id="ac_public_api",
+    config=auth_scheme.no_auth({})
+)
+print(f"Connected: {conn_request.id}")
+```
+  </Tab>
+</Tabs>
+
+## What to read next
+
+<Cards>
+  <Card icon={<Key />} title="Authenticating tools" href="/docs/tools-direct/authenticating-tools" description="Create auth configs and connect user accounts" />
+  <Card icon={<Wrench />} title="Programmatic auth configs" href="/docs/auth-configuration/programmatic-auth-configs" description="Create auth configs programmatically via the SDK" />
+  <Card icon={<Database />} title="Connected accounts" href="/docs/auth-configuration/connected-accounts" description="Manage and monitor user connections" />
+</Cards>

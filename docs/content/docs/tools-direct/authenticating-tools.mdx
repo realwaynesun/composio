@@ -388,16 +388,10 @@ console.log(`Required fields:`, authConfig.expectedInputFields);
 
 ## Other Authentication Methods
 
-Composio also supports a wide range of other auth schemas:
-
-**Bearer Token** - Similar to API keys, provide the user's bearer token directly when creating the connection.
-
-**Basic Auth** - Provide username and password credentials for services that use HTTP Basic Authentication.
-
-**Custom Schemes** - Some toolkits use their own custom authentication methods. Follow the toolkit-specific requirements for such cases.
+Composio also supports Bearer Token, Basic Auth, Google Service Account, and other auth schemes. See the [Auth Scheme Reference](/docs/auth-configuration/auth-scheme-reference) for the complete list with parameters and code examples.
 
 <Callout title="Fetching auth config">
-For any of these methods, [fetch the config parameter](#fetching-the-required-config-parameters-for-an-auth-config) to determine the exact fields required. Every toolkit has its own requirements, and understanding these is essential for successfully creating connections.
+[Fetch the config parameters](#fetching-the-required-config-parameters-for-an-auth-config) to determine the exact fields required for any auth method. Every toolkit has its own requirements.
 </Callout>
 
 Learn how to [Manage connected accounts](/docs/auth-configuration/connected-accounts) after users authenticate.
